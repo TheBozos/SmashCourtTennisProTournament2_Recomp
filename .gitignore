@@ -26,6 +26,7 @@ recomp/ghidra/
 *.gstrace
 *.wav
 *.png
+!docs/branding/*.png
 *.log
 runs/
 __pycache__/

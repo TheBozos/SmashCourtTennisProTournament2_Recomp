@@ -1,3 +1,5 @@
+<img src="docs/branding/sct2_banner.png" alt="Smash Court Tennis Pro Tournament 2, native PC port by The Bozos" width="100%">
+
 <div align="center">
 
 # SmashCourtTennisProTournament2_Recomp
