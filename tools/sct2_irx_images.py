@@ -19,7 +19,9 @@ def main():
              '    std::vector<bozo::native::irx::Image> images()', '    {',
              '        std::vector<bozo::native::irx::Image> out;']
     for arg in sys.argv[3:]:
-        path, _, flag = arg.partition(':')
+        path, _, flag = arg.rpartition(':')
+        if flag != 'libsd':
+            path, flag = arg, ''
         m = Module(path)
         exports, imports = m.tables()
         data = ','.join(str(b) for b in m.image)
