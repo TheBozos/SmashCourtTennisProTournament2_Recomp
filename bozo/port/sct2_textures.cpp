@@ -3,6 +3,7 @@
 #include "sct2_gs_layout.h"
 
 #include <algorithm>
+#include <bitset>
 #include <cstdio>
 #include <set>
 #include <unordered_map>
@@ -26,12 +27,19 @@ namespace sct2::textures
         };
         std::unordered_map<uint64_t, Cached> g_cache;
 
-        void touch(uint32_t word, std::set<uint32_t> &pages) { pages.insert((word & (kWords - 1)) / kPageWords); }
+        using Pages = std::bitset<kWords / kPageWords>;
 
-        void writeWord(uint32_t word, uint32_t value, uint32_t mask)
+        void touch(uint32_t word, Pages &pages) { pages.set((word & (kWords - 1)) / kPageWords); }
+
+        void writeWord(uint32_t word, uint32_t value, uint32_t mask, Pages &changed)
         {
             uint32_t &w = g_memory[word & (kWords - 1)];
-            w = (w & ~mask) | (value & mask);
+            const uint32_t next = (w & ~mask) | (value & mask);
+            if (next != w)
+            {
+                w = next;
+                touch(word, changed);
+            }
         }
 
         uint32_t readWord(uint32_t word) { return g_memory[word & (kWords - 1)]; }
@@ -66,7 +74,7 @@ namespace sct2::textures
                 std::fprintf(stderr, "[sct2:textures] upload format 0x%x is not decoded\n", psm);
             return;
         }
-        std::set<uint32_t> pages;
+        Pages pages;
         for (uint32_t y = 0; y < h; ++y)
             for (uint32_t x = 0; x < w; ++x)
             {
@@ -81,30 +89,29 @@ namespace sct2::textures
                     v = (v >> (bit & 4)) & 0xF;
                 switch (psm)
                 {
-                case gs::kCt32: { const uint32_t a = gs::wordCt32(dbp, dbw, px, py); writeWord(a, v, ~0u); touch(a, pages); break; }
-                case gs::kCt24: { const uint32_t a = gs::wordCt32(dbp, dbw, px, py); writeWord(a, v, 0xFFFFFFu); touch(a, pages); break; }
-                case gs::kT8h: { const uint32_t a = gs::wordCt32(dbp, dbw, px, py); writeWord(a, v << 24, 0xFF000000u); touch(a, pages); break; }
-                case gs::kT4hl: { const uint32_t a = gs::wordCt32(dbp, dbw, px, py); writeWord(a, v << 24, 0x0F000000u); touch(a, pages); break; }
-                case gs::kT4hh: { const uint32_t a = gs::wordCt32(dbp, dbw, px, py); writeWord(a, v << 28, 0xF0000000u); touch(a, pages); break; }
+                case gs::kCt32: { const uint32_t a = gs::wordCt32(dbp, dbw, px, py); writeWord(a, v, ~0u, pages); break; }
+                case gs::kCt24: { const uint32_t a = gs::wordCt32(dbp, dbw, px, py); writeWord(a, v, 0xFFFFFFu, pages); break; }
+                case gs::kT8h: { const uint32_t a = gs::wordCt32(dbp, dbw, px, py); writeWord(a, v << 24, 0xFF000000u, pages); break; }
+                case gs::kT4hl: { const uint32_t a = gs::wordCt32(dbp, dbw, px, py); writeWord(a, v << 24, 0x0F000000u, pages); break; }
+                case gs::kT4hh: { const uint32_t a = gs::wordCt32(dbp, dbw, px, py); writeWord(a, v << 28, 0xF0000000u, pages); break; }
                 case gs::kT8:
                 {
                     const uint32_t b = gs::byteT8(dbp, dbw, px, py);
-                    writeWord(b >> 2, v << (8 * (b & 3)), 0xFFu << (8 * (b & 3)));
-                    touch(b >> 2, pages);
+                    writeWord(b >> 2, v << (8 * (b & 3)), 0xFFu << (8 * (b & 3)), pages);
                     break;
                 }
                 case gs::kT4:
                 {
                     const uint32_t n = gs::nibbleT4(dbp, dbw, px, py);
-                    writeWord(n >> 3, v << (4 * (n & 7)), 0xFu << (4 * (n & 7)));
-                    touch(n >> 3, pages);
+                    writeWord(n >> 3, v << (4 * (n & 7)), 0xFu << (4 * (n & 7)), pages);
                     break;
                 }
                 }
             }
     done:
-        for (uint32_t p : pages)
-            ++g_generation[p];
+        for (size_t p = 0; p < pages.size(); ++p)
+            if (pages[p])
+                ++g_generation[p];
     }
 
     std::shared_ptr<const bozo::render::Texture> texture(uint64_t tex0, uint64_t texa)
@@ -136,7 +143,7 @@ namespace sct2::textures
         t->key = key;
         t->version = ++g_version;
         t->asset = true;
-        std::set<uint32_t> pages;
+        Pages pages;
         uint32_t palette[256] = {};
         if (bitsOf(psm) <= 8)
         {
@@ -189,8 +196,9 @@ namespace sct2::textures
             }
         Cached c;
         c.texture = t;
-        for (uint32_t p : pages)
-            c.pages.emplace_back(p, g_generation[p]);
+        for (uint32_t p = 0; p < pages.size(); ++p)
+            if (pages[p])
+                c.pages.emplace_back(p, g_generation[p]);
         t->pages = c.pages;
         g_cache[key] = std::move(c);
         return t;
