@@ -1,0 +1,234 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Smash Court Tennis Pro Tournament 2",
+  "repo": "TheBozos/SmashCourtTennisProTournament2_Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your disc image (.iso, or .bin/.cue) of Smash Court Tennis Pro Tournament 2: the USA release (SLUS-20933).",
+      "formats": [
+        {
+          "type": "file"
+        }
+      ],
+      "check": {
+        "ids": [
+          "SLUS-20933"
+        ]
+      }
+    }
+  ],
+  "prepare": {
+    "program": [
+      "kit/python/python.exe",
+      "kit/python3"
+    ],
+    "args": [
+      "-I",
+      "-X",
+      "utf8",
+      "{install}/source/scripts/sct2_build.py",
+      "--disc={input:game}",
+      "--out",
+      "{install}/build",
+      "--game",
+      "{install}/game",
+      "--progress-lines"
+    ],
+    "label": "Building the game from your disc",
+    "done": [
+      "{install}/game/built_from.ini"
+    ],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": [
+      "game/sct2.exe",
+      "game/sct2"
+    ],
+    "args": [
+      "--elf",
+      "{install}/game/SLUS_209.33",
+      "--iso",
+      "{install}/game/disc.iso"
+    ],
+    "env": {
+      "PS2X_USER_DIR": "{data}"
+    }
+  },
+  "folders": {
+    "game": [
+      {
+        "path": "{install}/game"
+      }
+    ],
+    "saves": [
+      {
+        "path": "{data}/mc0"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/logs"
+      }
+    ]
+  },
+  "saves": [
+    "{data}/mc0",
+    "{data}/mc1"
+  ],
+  "config": [
+    {
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/video.ini"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "id": "mode",
+      "label": "Display mode",
+      "choices": [
+        {
+          "label": "Windowed",
+          "set": {
+            "video/mode": "windowed"
+          }
+        },
+        {
+          "label": "Borderless",
+          "set": {
+            "video/mode": "borderless"
+          }
+        },
+        {
+          "label": "Full screen",
+          "set": {
+            "video/mode": "fullscreen"
+          }
+        }
+      ],
+      "defaults": {
+        "video/mode": "windowed"
+      }
+    },
+    {
+      "id": "render_scale",
+      "label": "Render scale",
+      "help": "The 3D drawn at this many times the window's size.",
+      "choices": [
+        {
+          "label": "1x",
+          "set": {
+            "video/render_scale": "1"
+          }
+        },
+        {
+          "label": "1.5x",
+          "set": {
+            "video/render_scale": "1.5"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "video/render_scale": "2"
+          }
+        },
+        {
+          "label": "3x",
+          "set": {
+            "video/render_scale": "3"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "video/render_scale": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "video/render_scale": "1"
+      }
+    },
+    {
+      "id": "texture_upscale",
+      "label": "Texture upscaling",
+      "help": "The game's textures drawn from copies made 2x or 4x as large. Off looks as on the PS2; 4x takes about 1 GB of video memory.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "video/texture_upscale": "off"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "video/texture_upscale": "2x"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "video/texture_upscale": "4x"
+          }
+        }
+      ],
+      "defaults": {
+        "video/texture_upscale": "off"
+      }
+    },
+    {
+      "id": "texture_filter",
+      "label": "Upscaling filter",
+      "help": "How the enlarged textures are made: edge-directed keeps outlines and text sharp, smooth blurs them a little. Only with texture upscaling on.",
+      "choices": [
+        {
+          "label": "Edge-directed",
+          "set": {
+            "video/texture_filter": "edge"
+          }
+        },
+        {
+          "label": "Smooth",
+          "set": {
+            "video/texture_filter": "smooth"
+          }
+        }
+      ],
+      "defaults": {
+        "video/texture_filter": "edge"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "logs",
+      "label": "Logs",
+      "help": "The game's logs, for a bug report.",
+      "open": "logs"
+    }
+  ],
+  "looks": {
+    "graphics": "opengl"
+  },
+  "system": {
+    "windows": {
+      "version": "10.0.18362",
+      "graphics": {
+        "opengl": "3.3"
+      }
+    },
+    "linux": {
+      "graphics": {
+        "opengl": "3.3"
+      }
+    }
+  }
+}
