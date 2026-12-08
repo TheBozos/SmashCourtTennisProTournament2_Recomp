@@ -187,12 +187,15 @@ target_include_directories(sct2_port PUBLIC "${CMAKE_SOURCE_DIR}/bozo/port" ${ge
 target_link_libraries(sct2_port PUBLIC bozo_port bozo_render bozo_libs bozo_runtime_core)
 add_dependencies(sct2_port sct2_generated)
 
+function(sct2_program target)
+    target_compile_definitions(${target} PRIVATE BOZO_RUN_DEFAULT_ELF="${SCT2_ELF}" BOZO_RUN_DEFAULT_SYMBOLS="${SCT2_SYMBOLS}")
+endfunction()
+
 add_executable(sct2-headless bozo/sct2_headless.cpp)
 target_link_libraries(sct2-headless PRIVATE sct2_port sct2_generated sct2_iop bozo_host)
-target_compile_definitions(sct2-headless PRIVATE BOZO_RUN_DEFAULT_ELF="${SCT2_ELF}"
-                                                  BOZO_RUN_DEFAULT_SYMBOLS="${SCT2_SYMBOLS}")
+sct2_program(sct2-headless)
 if(SCT2_WINDOW)
     add_executable(sct2 bozo/sct2_window.cpp)
     target_link_libraries(sct2 PRIVATE sct2_port sct2_generated sct2_iop bozo_host bozo_app)
-    target_compile_definitions(sct2 PRIVATE BOZO_RUN_DEFAULT_ELF="${SCT2_ELF}" BOZO_RUN_DEFAULT_SYMBOLS="${SCT2_SYMBOLS}")
+    sct2_program(sct2)
 endif()
