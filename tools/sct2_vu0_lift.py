@@ -260,7 +260,7 @@ def lower(p):
     if op7 == 0x1C:
         return 'clipNow(); ' + viw(it, 'clip & 0xFFF'), set(), set(), None, None
     if op7 == 0x15:
-        return 'flagsNow(); for (unsigned k = 0; k < flagCount; ++k) flags[k].sticky = false; ctx->vu0_status = (ctx->vu0_status & 0x3Fu) | (' + f'{((w >> 10) & 0x800) | (w & 0x7FF):#x}u & 0xFC0u);', set(), set(), None, None
+        return 'flagsNow(); for (unsigned k = 0; k < flagCount; ++k) flags[(flagHead + k) & 7u].sticky = false; ctx->vu0_status = (ctx->vu0_status & 0x3Fu) | (' + f'{((w >> 10) & 0x800) | (w & 0x7FF):#x}u & 0xFC0u);', set(), set(), None, None
     if op7 in (0x14, 0x16, 0x17):
         m = ((w >> 10) & 0x800) | (w & 0x7FF)
         expr = {0x14: f'(ctx->vu0_status & 0xFFFu) == {m:#x}u ? 1 : 0', 0x16: f'ctx->vu0_status & {m:#x}u',
@@ -309,7 +309,7 @@ def pair_code(p):
         taken = 'true' if kind == 'reg' else cond
         out.append(f'      newTaken = {taken}; newTo = {to};')
     if ucode:
-        out.append(f'      fmacBegin(); {ucode} fmacEnd();' if fm else f'      {ucode}')
+        out.append(f'      {ucode.replace("(ctx, ", "(&fmac, ", 1)} fmacEnd();' if fm else f'      {ucode}')
     if lcode and q != 'wait':
         out.append(f'      {lcode}')
     for n in (uwrites | lwrites):
@@ -428,35 +428,33 @@ namespace sct2::@NS@
         uint64_t cycle = 0, readyAt[32] = {};
         struct Pending { uint64_t at; uint32_t mac, status; bool sticky; };
         Pending flags[8];
-        unsigned flagCount = 0;
+        unsigned flagHead = 0, flagCount = 0;
         struct PendingClip { uint64_t at; uint32_t flags; };
         PendingClip clips[8];
         unsigned clipCount = 0;
         uint64_t qAt = 0;
         uint32_t qNext = qbits;
         bool qPending = false;
-        uint32_t macSaved = 0, statusSaved = 0;
+        R5900Context fmac;
         auto issue = [&] { ++cycle; };
         auto ready = [&](int r) { if (readyAt[r] > cycle) cycle = readyAt[r]; };
         auto written = [&](int r) { readyAt[r] = cycle + 4; };
         auto flagsNow = [&] {
-            unsigned keep = 0;
-            for (unsigned k = 0; k < flagCount; ++k)
-                if (flags[k].at <= cycle)
-                {
-                    ctx->vu0_mac = flags[k].mac;
-                    ctx->vu0_status = (ctx->vu0_status & ~0xFu) | flags[k].status | (flags[k].sticky ? (flags[k].status & 0xFu) << 6 : 0u);
-                }
-                else
-                    flags[keep++] = flags[k];
-            flagCount = keep;
+            while (flagCount != 0 && flags[flagHead].at <= cycle)
+            {
+                const Pending &f = flags[flagHead];
+                ctx->vu0_mac = f.mac;
+                ctx->vu0_status = (ctx->vu0_status & ~0xFu) | f.status | (f.sticky ? (f.status & 0xFu) << 6 : 0u);
+                flagHead = (flagHead + 1) & 7u;
+                --flagCount;
+            }
         };
-        auto fmacBegin = [&] { flagsNow(); macSaved = ctx->vu0_mac; statusSaved = ctx->vu0_status; };
         auto fmacEnd = [&] {
+            const Pending next = {cycle + 4, fmac.vu0_mac, fmac.vu0_status & 0xFu, true};
+            if (flagCount == 8)
+                flagsNow();
             if (flagCount < 8)
-                flags[flagCount++] = {cycle + 4, ctx->vu0_mac, ctx->vu0_status & 0xFu, true};
-            ctx->vu0_mac = macSaved;
-            ctx->vu0_status = statusSaved;
+                flags[(flagHead + flagCount++) & 7u] = next;
         };
         auto clipNow = [&] {
             unsigned done = 0;
