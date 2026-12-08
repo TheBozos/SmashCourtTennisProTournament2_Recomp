@@ -3,6 +3,7 @@
 #include "sct2_2d.h"
 #include "sct2_movie.h"
 
+#include "bozo/app/frame_pacer.h"
 #include "bozo/context.h"
 #include "bozo/ee/kernel.h"
 #include "bozo/port.h"
@@ -99,6 +100,7 @@ namespace sct2::graphics
         constexpr uint64_t kField = bozo::port::kEeClockHz * 1001u / 60000u;
         std::set<int32_t> g_sleeping;
         uint64_t g_deadline = 0;
+        bozo::app::FramePacer g_pacer;
 
         // The game sleeps until its vblank callback wakes it, and its other threads run meanwhile. The callback only
         // comes at the native frame boundary, so the thread sleeps until the next field on the EE clock instead,
@@ -109,6 +111,9 @@ namespace sct2::graphics
             if (g_sleeping.erase(self))
             {
                 draw2d::publish(ram);
+                g_pacer.setCap(60);
+                g_pacer.setPaced(bozo::port::realTime(rt));
+                g_pacer.frameEnd();
                 bozo::port::frameEnd(rt, ctx);
                 ctx->pc = getRegU32(ctx, 31);
                 return;

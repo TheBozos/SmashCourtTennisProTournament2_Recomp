@@ -790,6 +790,8 @@ namespace sct2::draw2d
         // Every primitive in the order the GS draws them, tested against depth as the game set it.
         static const float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
         auto &r = bozo::render::Renderer::instance();
+        r.setEnabled(true);
+        r.setPresentsAlone(true);
         r.beginFrame(g_screen);
         for (const Draw &d : g_draws)
             r.draw(d.material, kIdentity, d.vertices.data(), uint32_t(d.vertices.size()), d.texture);
