@@ -35,6 +35,7 @@ int main(int argc, char **argv)
     bozo::host::FreeOptions opt;
     opt.elf = BOZO_RUN_DEFAULT_ELF;
     opt.symbolMap = BOZO_RUN_DEFAULT_SYMBOLS;
+    sct2::useSymbolMap(opt, argv[0]);
     opt.framePeriodCycles = sct2::kFramePeriodCycles;
     uint64_t report = 500;
     std::string shotDir, wavPath;

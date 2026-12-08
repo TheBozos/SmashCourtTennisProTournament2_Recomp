@@ -43,6 +43,7 @@ int main(int argc, char **argv)
     opt.framePeriodCycles = sct2::kFramePeriodCycles;
     opt.elf = BOZO_RUN_DEFAULT_ELF;
     opt.symbolMap = BOZO_RUN_DEFAULT_SYMBOLS;
+    sct2::useSymbolMap(opt, argv[0]);
     opt.realTime = true;
     opt.quiet = true;
     bozo::app::WindowOptions window;

@@ -47,6 +47,18 @@ namespace sct2
         return true;
     }
 
+    // SCT2_SYMBOL_MAP, else sct2_symbols.txt beside the program, else the build's own map.
+    inline void useSymbolMap(bozo::host::FreeOptions &options, const char *program)
+    {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const fs::path beside = fs::path(program).parent_path() / "sct2_symbols.txt";
+        if (const char *env = std::getenv("SCT2_SYMBOL_MAP"); env && *env)
+            options.symbolMap = env;
+        else if (fs::is_regular_file(beside, ec))
+            options.symbolMap = beside.string();
+    }
+
     // The disc image: SCT2_ISO, else the one .iso beside the ELF.
     inline std::string findDiscImage(const std::string &elf)
     {
