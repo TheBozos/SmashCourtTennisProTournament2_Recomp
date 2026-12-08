@@ -7,16 +7,18 @@
 # Targets: sct2-headless (no window, BozoEngine's free host); sct2, the game in a window (BozoEngine's bozo_app: SDL3,
 # OpenGL 3.3; SCT2_WINDOW, on by default).
 
-set(BOZO_ENGINE_DIR "" CACHE PATH "BozoEngine's source tree (default: the BozoEngine submodule)")
-if(NOT BOZO_ENGINE_DIR AND EXISTS "${CMAKE_SOURCE_DIR}/BozoEngine/CMakeLists.txt")
-    set(BOZO_ENGINE_DIR "${CMAKE_SOURCE_DIR}/BozoEngine" CACHE PATH "BozoEngine's source tree (default: the BozoEngine submodule)" FORCE)
+set(BOZO_ENGINE_DIR "" CACHE PATH "BozoEngine's source tree (default: the release cmake/bozo_engine.json pins, in BozoEngine/)")
+if(NOT BOZO_ENGINE_DIR OR BOZO_ENGINE_DIR STREQUAL "${CMAKE_SOURCE_DIR}/BozoEngine")
+    include("${CMAKE_CURRENT_LIST_DIR}/bozo_engine_fetch.cmake")
+    set(BOZO_ENGINE_DIR "${bozo_engine_tree}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/bozo_engine.json")
 endif()
 set(SCT2_ELF "" CACHE FILEPATH "SCTPT2's executable (SLUS_209.33), extracted from the disc")
 set(SCT2_DISC "" CACHE FILEPATH "SCTPT2's disc image: its code overlays are unpacked from it")
 set(SCT2_GEN_FILES 32 CACHE STRING "How many .cpp files the generated code is split into")
 set(SCT2_GEN_OPT "-O1" CACHE STRING "Optimisation of the generated code")
 if(NOT BOZO_ENGINE_DIR OR NOT EXISTS "${BOZO_ENGINE_DIR}/CMakeLists.txt")
-    message(FATAL_ERROR "SCTPT2: set BOZO_ENGINE_DIR to BozoEngine's source tree")
+    message(FATAL_ERROR "SCTPT2: no BozoEngine at ${BOZO_ENGINE_DIR}")
 endif()
 if(NOT SCT2_ELF OR NOT EXISTS "${SCT2_ELF}")
     message(FATAL_ERROR "SCTPT2: set SCT2_ELF to the game's executable (SLUS_209.33)")
