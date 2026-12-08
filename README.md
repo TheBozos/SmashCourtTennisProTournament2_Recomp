@@ -77,7 +77,7 @@ SLUS_209.33 ──► tools/sct2_vu0_lift.py ──► VU0 and VU1 microcode as 
 ## Build and run
 
 ```bash
-git clone --recurse-submodules https://github.com/TheBozos/SmashCourtTennisProTournament2_Recomp.git
+git clone https://github.com/TheBozos/SmashCourtTennisProTournament2_Recomp.git
 cd SmashCourtTennisProTournament2_Recomp
 scripts/extract_iso.sh "/path/to/Smash Court Tennis - Pro Tournament 2 (USA).iso"   # SLUS_209.33 + disc.iso link -> game/
 cmake -S . -B build/bozo -G Ninja -DSCT2_ELF=game/SLUS_209.33 -DSCT2_DISC=game/disc.iso
@@ -105,7 +105,7 @@ box over ssh.
 
 | Path | Contents |
 |---|---|
-| `BozoEngine/` | The engine (git submodule, TheBozos/BozoEngine) |
+| `BozoEngine/` | The engine, fetched at configure time: the TheBozos/BozoEngine release `cmake/bozo_engine.json` pins (version and SHA-256); `-DBOZO_ENGINE_DIR=` points at another checkout |
 | `CMakeLists.txt`, `cmake/bozo.cmake` | The build: recompilation, overlays, microcode lifting, the programs |
 | `bozo/` | The programs (`sct2_window.cpp`, `sct2_headless.cpp`) and `port/`, SCTPT2's native code |
 | `recomp/sct2_symbols.txt` | The Sony library functions by address |
