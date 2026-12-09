@@ -55,6 +55,9 @@ The hardware register writes, DMA kicks and polls of the game's own code are ret
   game uploads 4-bit textures as 32-bit words and draws them back as 4-bit. Textures are decoded from it when drawn.
 - Primitives become `Renderer::draw` calls with the material the GS registers describe (blend, alpha and depth
   tests, depth writes, colour mask, clamping, perspective).
+- What a frame repeats is kept: the material of the last GS registers and texture, the last texture looked up while
+  no upload changed GS memory, earlier decodes of a texture whose pages hold the same words again (the game streams
+  textures through a shared region every frame), and where each pixel of an upload rectangle goes.
 
 ## VU microcode
 
@@ -64,6 +67,14 @@ microcode relies on: a register written is read by the next instructions as it w
 stalls a read causes; MAC, status and clip flags land 4 cycles after their instruction, in order; Q lands 7 cycles
 after DIV (13 after RSQRT); FSSET clears the sticky flags in program order. The scene program (VU1 `0x1A0`) culls
 triangles with the sticky sign flags right after an FSSET, so this matters.
+
+VU1 runs from the addresses the game starts it at (`ENTRIES` in the lifter) take a second, faster program. Its flags
+are kept only where a flag read can see them: walking back from each read, the current flags stop at an FMAC 4 pairs
+earlier and the sticky ones at an FSSET; the register jumps go to the return address of a BAL or to one of the two
+jump tables at quad 24 (`JUMPS`), and a jump anywhere else turns the fast program off for the rest of the run. VU1
+only reads the zero and sign flags, so the FMACs whose flags are read compute only those. Branches go straight to
+their target after the delay slot, and the program runs with the host's denormals flushed to zero (MXCSR DAZ and FTZ),
+which lets the host's result stand where the operands and result are normal and leaves the rest to the exact path.
 
 VU0 programs started by `VCALLMS` (`0x158`, `0x610`, `0x6D0`) are registered entries (`sct2_vu0.cpp`). The collision
 query at `0x1000B4` feeds VU0 through VIF0 packets; it is native: it walks the packets' VIF codes, applies their
