@@ -14,4 +14,6 @@ namespace sct2::textures
 
     // The texture a TEX0 (and TEXA, for 24-bit texels) names, decoded to RGBA from those uploads.
     std::shared_ptr<const bozo::render::Texture> texture(uint64_t tex0, uint64_t texa);
+    // How many uploads changed the GS's memory so far: a texture from texture() stays the same while this does.
+    uint64_t changes();
 }
