@@ -436,6 +436,20 @@ namespace sct2::draw2d
                 if ((code >> 15) & 1)
                     addr += tops;
                 const uint32_t width = vl == 3 ? 16 : 32u >> vl, comps = vl == 3 ? 1 : vn + 1;
+                if (vl == 0 && !masked && mode == 0 && size_t(num) * comps <= words)
+                {
+                    for (uint32_t k = 0; k < num; ++k)
+                    {
+                        const uint32_t slot = (cl >= wl) ? addr + (k / wl) * cl + (k % wl) : addr + k;
+                        uint8_t *q = mem.data() + ((slot & 0x3FF) * 16);
+                        if (vn == 0)
+                            for (uint32_t c = 0; c < 4; ++c)
+                                std::memcpy(q + 4 * c, w + k, 4);
+                        else
+                            std::memcpy(q, w + size_t(k) * comps, 4 * comps);
+                    }
+                    return;
+                }
                 size_t bit = 0;
                 auto take = [&](uint32_t n) -> uint32_t {
                     const size_t word = bit / 32, shift = bit % 32;
@@ -569,10 +583,40 @@ namespace sct2::draw2d
             return rd<uint32_t>(m, a);
         }
 
-        void dmaList(uint8_t *m, uint32_t addr, uint32_t stop, uint32_t skip = 0)
+        // A tag's `qwc` quadwords from `data` after what `words` holds, each word's place in its quadword in `lane`.
+        void append(uint8_t *m, uint32_t data, uint32_t qwc, std::vector<uint32_t> &words, std::vector<uint8_t> &lane)
+        {
+            const size_t at = words.size(), n = size_t(qwc) * 4;
+            words.resize(at + n);
+            lane.resize(at + n);
+            const uint32_t from = data & 0x1FFFFFFu;
+            if (!((data & 0x80000000u) && g_spr) && from + n * 4 <= 0x2000000u)
+                std::memcpy(words.data() + at, m + from, n * 4);
+            else
+                for (size_t k = 0; k < n; ++k)
+                    words[at + k] = dmaWord(m, data + uint32_t(4 * k));
+            for (size_t k = 0; k < n; ++k)
+                lane[at + k] = uint8_t(k & 3);
+        }
+
+        // The words and lanes of each dmaList() nesting depth, kept from frame to frame.
+        struct Buffers
         {
             std::vector<uint32_t> words;
             std::vector<uint8_t> lane;
+        };
+        std::vector<std::unique_ptr<Buffers>> g_buffers;
+        size_t g_depth = 0;
+
+        void dmaList(uint8_t *m, uint32_t addr, uint32_t stop, uint32_t skip = 0)
+        {
+            if (g_buffers.size() <= g_depth)
+                g_buffers.push_back(std::make_unique<Buffers>());
+            Buffers &buffers = *g_buffers[g_depth++];
+            struct Leave { ~Leave() { --g_depth; } } leave;
+            std::vector<uint32_t> &words = buffers.words;
+            std::vector<uint8_t> &lane = buffers.lane;
+            words.clear(), lane.clear();
             Gif direct;
             uint32_t stack[2] = {}, depth = 0;
             for (int guard = 0; guard < 65536 && addr; ++guard)
@@ -594,8 +638,7 @@ namespace sct2::draw2d
                 {
                     words.push_back(dmaWord(m, addr + 8)), lane.push_back(2);
                     words.push_back(dmaWord(m, addr + 12)), lane.push_back(3);
-                    for (uint32_t k = 0; k < qwc * 4; ++k)
-                        words.push_back(dmaWord(m, data + 4 * k)), lane.push_back(uint8_t(k & 3));
+                    append(m, data, qwc, words, lane);
                 }
                 if (id == 7 || id == 0)
                     break;
