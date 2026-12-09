@@ -1,6 +1,7 @@
 """SCTPT2's override list for BozoEngine's bozo-externals (phase 4): every address bozo/port/*.cpp registers
 (runtime.registerFunction(<address>, ...)), whatever environment toggle guards it, and every store the store patch
-tells apart (a "// bozo:store <constant>" line next to it).
+tells apart (a "// bozo:store <constant>" line next to it). An override of code in one overlay names it with a
+"// bozo:module <constant> <module>" line: its address is then an external of that module only.
 
     python tools/sct2_overrides_list.py <port folder> <out.txt>
 
@@ -17,6 +18,7 @@ LOOP = re.compile(r'for\s*\(\s*uint32_t\s+(\w+)\s*:\s*(k\w+)\s*\)')
 REGISTER = re.compile(r'registerFunction\(\s*([^,]+?)\s*,')
 STORE = re.compile(r'//\s*bozo:store\s+(k\w+)')
 NATIVE = re.compile(r'//\s*bozo:native\s+(k\w+)(?:[ \t]+(\w+))?')
+MODULE = re.compile(r'//\s*bozo:module\s+(k\w+)[ \t]+(\w+)')
 
 
 def main():
@@ -47,6 +49,7 @@ def main():
         text = f.read_text(encoding='utf-8')
         arrays = {n: [int(v, 16) for v in re.findall(r'0x[0-9A-Fa-f]+', body)] for n, body in ARRAY.findall(text)}
         loops = {var: arrays.get(arr) for var, arr in LOOP.findall(text)}
+        modules = dict(MODULE.findall(text))
         for expr in REGISTER.findall(text):
             if loops.get(expr.strip()):
                 for a in loops[expr.strip()]:
@@ -54,7 +57,8 @@ def main():
                 continue
             a = resolve(f, expr)
             if a is not None:
-                overrides.setdefault(a, f'{f.name}: {expr}')
+                module = modules.get(expr.strip())
+                overrides.setdefault(a, f'{f.name}: {expr}' + (f' @{module}' if module else ''))
         for name in STORE.findall(text):
             a = resolve(f, name)
             if a is not None:

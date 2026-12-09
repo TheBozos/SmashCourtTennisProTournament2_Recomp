@@ -5,6 +5,15 @@ the versions [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Cheats, off by default and never saved: every point to the 1P or 2P side, and short matches (one set of one game). A
+  Cheats tab in the settings window (F2) switches them while playing; `SCT2_POINTS_TO`, `SCT2_SHORT_MATCH` and
+  `SCT2_CHEATS_LOG` turn them on at launch.
+
+### Fixed
+- A won Pro Tour match no longer stops the game: the match's end is reached through cases of a jump table
+  (0x20A0C0) the recompiler did not find, now given as entry points (`recomp/sct2_entries.txt`).
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

@@ -96,6 +96,17 @@ the game with the same build, show the video settings and back up the memory car
 `~/.local/share/sctpt2_recomp` on Linux (`PS2X_USER_DIR` moves them): the memory cards `mc0` and `mc1`, `input.ini`,
 `video.ini` and the logs.
 
+**Cheats** (all off by default, never saved), to get through matches quickly while testing: the Cheats tab of the
+settings window (F2) switches them while playing, and the variables below turn them on at launch (`sct2-headless` too).
+
+| Variable | Cheat |
+|---|---|
+| `SCT2_POINTS_TO=1\|2` | Every point goes to that side (1P or 2P), whoever won the rally; the games, sets and the match follow from the game's own scoring |
+| `SCT2_SHORT_MATCH=1` | A match not yet started is played as one set of one game (Arcade, Exhibition, Pro Tour...) |
+| `SCT2_CHEATS_LOG=1` | Each point's award and each shortened match in the log (`[sct2:cheats]`) |
+
+With both, a Pro Tour tournament is won in a single game.
+
 ## How it works
 
 ```
@@ -154,7 +165,7 @@ box over ssh.
 | `BozoEngine/` | The engine, fetched at configure time: the TheBozos/BozoEngine release `cmake/bozo_engine.json` pins (version and SHA-256); `-DBOZO_ENGINE_DIR=` points at another checkout |
 | `CMakeLists.txt`, `cmake/bozo.cmake` | The build: recompilation, overlays, microcode lifting, the programs |
 | `bozo/` | The programs (`sct2_window.cpp`, `sct2_headless.cpp`) and `port/`, SCTPT2's native code |
-| `recomp/sct2_symbols.txt` | The Sony library functions by address |
+| `recomp/sct2_symbols.txt`, `recomp/sct2_entries.txt` | The Sony library functions by address; the entry points `bozo-recomp` does not find on its own (jump-table cases) |
 | `tools/` | Build-time tools: overlay and IOP module unpacking, microcode lifting, the override list |
 | `scripts/` | `sct2_build.py` (the player's build), the release and build-kit makers, disc extraction, remote build, disassembly and IRX helpers |
 | `launcher/` | `SCTPT2 Launcher` / `sct2-launcher`: checks the disc, runs `sct2_build.py`, starts the game |

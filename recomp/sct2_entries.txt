@@ -1,0 +1,8 @@
+# Entry points bozo-recomp cannot find in SLUS_209.33 on its own (bozo-recomp --entries).
+
+# The jump table at 0x20A0C0 (jr at 0x175868, index $17 bounded elsewhere): cases 3, 4, 5 and 8. Case 8 ends a Pro Tour
+# match.
+0x175a9c
+0x175b3c
+0x175bbc
+0x175cb0
