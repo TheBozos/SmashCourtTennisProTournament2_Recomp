@@ -116,6 +116,7 @@ namespace sct2::draw2d
                 m.clampV = ((g_gs.clamp[c] >> 2) & 3) == 1;
                 m.nearest = !((g_gs.tex1[c] >> 5) & 1);
             }
+            m.directColour = !m.textured;
             if ((prim >> 6) & 1)
             {
                 const uint64_t a = g_gs.alpha[c];
