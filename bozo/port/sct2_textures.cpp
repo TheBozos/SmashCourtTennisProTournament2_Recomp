@@ -55,10 +55,6 @@ namespace sct2::textures
             default: return 0;
             }
         }
-
-        uint32_t scaleAlpha(uint32_t a) { return std::min<uint32_t>(255, a * 255 / 128); }
-
-        uint32_t colour(uint32_t c) { return (c & 0x00FFFFFFu) | (scaleAlpha(c >> 24) << 24); }
     }
 
     void upload(uint64_t bitbltbuf, uint64_t trxpos, uint64_t trxreg, const uint8_t *data, size_t bytes)
@@ -155,7 +151,7 @@ namespace sct2::textures
                     bozo::render::csm1Position(i, x, y);
                 const uint32_t a = gs::wordCt32(cbp, 1, x, y);
                 touch(a, pages);
-                palette[i] = colour(readWord(a));
+                palette[i] = readWord(a);
             }
         }
         const uint32_t ta0 = texa & 0xFF, aem = (texa >> 15) & 1;
@@ -165,13 +161,13 @@ namespace sct2::textures
                 uint32_t out = 0;
                 switch (psm)
                 {
-                case gs::kCt32: { const uint32_t a = gs::wordCt32(tbp, tbw, x, y); touch(a, pages); out = colour(readWord(a)); break; }
+                case gs::kCt32: { const uint32_t a = gs::wordCt32(tbp, tbw, x, y); touch(a, pages); out = readWord(a); break; }
                 case gs::kCt24:
                 {
                     const uint32_t a = gs::wordCt32(tbp, tbw, x, y);
                     touch(a, pages);
                     const uint32_t rgb = readWord(a) & 0xFFFFFF;
-                    out = rgb | (aem && !rgb ? 0 : scaleAlpha(ta0) << 24);
+                    out = rgb | (aem && !rgb ? 0 : ta0 << 24);
                     break;
                 }
                 case gs::kT8h: { const uint32_t a = gs::wordCt32(tbp, tbw, x, y); touch(a, pages); out = palette[readWord(a) >> 24]; break; }

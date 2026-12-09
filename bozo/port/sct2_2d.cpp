@@ -75,6 +75,7 @@ namespace sct2::draw2d
                 uint32_t rgba;
             };
             std::array<Point, 3> queue{};
+            Point fan{};
             uint32_t queued = 0, total = 0;
         };
 
@@ -115,6 +116,7 @@ namespace sct2::draw2d
                 m.clampV = ((g_gs.clamp[c] >> 2) & 3) == 1;
                 m.nearest = !((g_gs.tex1[c] >> 5) & 1);
             }
+            m.directColour = !m.textured;
             if ((prim >> 6) & 1)
             {
                 const uint64_t a = g_gs.alpha[c];
@@ -206,7 +208,7 @@ namespace sct2::draw2d
             case 5:
                 if (n >= 3)
                 {
-                    const Gs::Point *p[3] = {&q[0], &at(1), &at(0)};
+                    const Gs::Point *p[3] = {&g_gs.fan, &at(1), &at(0)};
                     emitTriangles(p, 3, false);
                 }
                 break;
@@ -250,6 +252,8 @@ namespace sct2::draw2d
                 std::memcpy(&p.u, &s, 4);
                 std::memcpy(&p.v, &t, 4);
             }
+            if (!g_gs.total)
+                g_gs.fan = p;
             g_gs.queue[g_gs.total % 3] = p;
             ++g_gs.total;
             if (draw)
