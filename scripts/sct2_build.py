@@ -18,7 +18,8 @@ again; within a step CMake and Ninja rebuild only what changed):
              FFmpeg (the movies) from the kit's ffmpeg/
   tools      BozoEngine's recompiler and externals writer (bozo-recomp, bozo-externals), built from its sources
   recompile  the code overlays unpacked from the disc, the externals list (the ELF's library symbols named by
-             recomp/sct2_symbols.txt, SCTPT2's overrides) and bozo-recomp -> <out>/build/sct2_gen
+             recomp/sct2_symbols.txt, SCTPT2's overrides; recomp/sct2_entries.txt the entry points it misses) and
+             bozo-recomp -> <out>/build/sct2_gen
   compile    the game (sct2: SDL3, OpenGL 3.3) with its VU microcode and sound modules
   stage      <game>: sct2.exe, SLUS_209.33, sct2_symbols.txt, disc.iso, "Play SCTPT2.cmd"
 
@@ -115,7 +116,7 @@ FETCH_NAMES = ['sdl3', 'imgui']
 GAME_EXE = 'sct2'
 EXE = '.exe' if os.name == 'nt' else ''
 KIT_MANIFEST = 'kit_manifest.json'
-RECOMP_INPUTS = ('sct2_symbols.txt',)
+RECOMP_INPUTS = ('sct2_symbols.txt', 'sct2_entries.txt')
 RECOMP_TOOLS = ('sct2_overrides_list.py', 'sct2_overlays.py', 'sct2_irx_extract.py')
 PLAY_CMD = 'Play SCTPT2.cmd'
 PLAY_SH = 'play_sct2.sh'

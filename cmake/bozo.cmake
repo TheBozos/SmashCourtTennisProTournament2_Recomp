@@ -43,6 +43,7 @@ set(gen_dir "${CMAKE_BINARY_DIR}/sct2_gen")
 set(overrides_list "${gen_dir}/sct2_overrides.txt")
 set(externals "${gen_dir}/sct2_externals.txt")
 set(SCT2_SYMBOLS "${CMAKE_SOURCE_DIR}/recomp/sct2_symbols.txt")
+set(SCT2_ENTRIES "${CMAKE_SOURCE_DIR}/recomp/sct2_entries.txt")
 file(GLOB SCT2_PORT_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/bozo/port/*.cpp")
 
 add_custom_command(
@@ -100,8 +101,8 @@ sct2_gen_files(sct2 ${gen_dir} ${SCT2_GEN_FILES} gen_files)
 add_custom_command(
     OUTPUT ${gen_files}
     COMMAND bozo-recomp ${ovl_dir}/main.elf ${gen_dir} --prefix sct2 --files ${SCT2_GEN_FILES} --no-comments
-            --externals ${main_externals} --symbols ${SCT2_SYMBOLS}
-    DEPENDS bozo-recomp ${main_externals} ${SCT2_SYMBOLS} ${ovl_dir}/main.elf
+            --externals ${main_externals} --symbols ${SCT2_SYMBOLS} --entries ${SCT2_ENTRIES}
+    DEPENDS bozo-recomp ${main_externals} ${SCT2_SYMBOLS} ${SCT2_ENTRIES} ${ovl_dir}/main.elf
     COMMENT "Recompiling SCTPT2")
 foreach(spec ${sct2_modules})
     string(REPLACE ":" ";" spec "${spec}")
