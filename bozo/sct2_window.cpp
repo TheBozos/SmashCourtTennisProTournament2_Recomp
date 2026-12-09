@@ -5,6 +5,7 @@
 //   sct2 [--iso image] [--elf SLUS_209.33] [--card-dir dir] [--width w --height h] [--fullscreen] [--no-vsync]
 //        [--render-scale s] [--capture-dir dir] [--capture-frames n,n,...] [--quit-after n] [--pad-script [n=]file]...
 //        [--print] [--no-sound] [--audio-latency ms] [--wav file]
+#include "sct2_cheats_tab.h"
 #include "sct2_main.h"
 
 #include "bozo/app/app.h"
@@ -123,6 +124,7 @@ int main(int argc, char **argv)
             v.renderScale = renderScale;
     }
     window.videoSettings = true;
+    sct2::installCheatsTab();
     std::error_code ec;
     if (opt.elf.empty() || !std::filesystem::is_regular_file(opt.elf, ec))
     {
