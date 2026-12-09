@@ -5,6 +5,8 @@ the versions [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
 ### Added
 - Cheats, off by default and never saved: every point to the 1P or 2P side, and short matches (one set of one game). A
   Cheats tab in the settings window (F2) switches them while playing; `SCT2_POINTS_TO`, `SCT2_SHORT_MATCH` and
