@@ -12,10 +12,11 @@ Not an emulator: the game's own MIPS R5900 code, rebuilt as a native program on 
 ![Based on](https://img.shields.io/badge/based%20on-BozoEngine-17a35b)
 ![Status](https://img.shields.io/badge/status-in%20progress-e3a21a)
 
-<img src="docs/screenshots/main_menu.jpg" width="49%"> <img src="docs/screenshots/title_screen.jpg" width="49%">
+<img src="docs/screenshots/title_screen.jpg" width="49%"> <img src="docs/screenshots/main_menu.jpg" width="49%">
 <img src="docs/screenshots/player_select.jpg" width="49%"> <img src="docs/screenshots/match_play.jpg" width="49%">
+<img src="docs/screenshots/pro_tour_appearance.jpg" width="49%"> <img src="docs/screenshots/pro_tour_clay.jpg" width="49%">
 
-<sub>Captured from the earlier PS2Recomp build of the port.</sub>
+<sub>Captured from the window build (<code>sct2</code>) at 1280x896.</sub>
 
 </div>
 
@@ -31,7 +32,7 @@ Not an emulator: the game's own MIPS R5900 code, rebuilt as a native program on 
 
 The game runs on BozoEngine with nothing emulated: no GS, VIF, DMA controller or IOP. It boots through the memory card
 check, the intro movie (with its sound), the title, the menus and the selection screens into Exhibition, Arcade,
-Tutorial, Challenge and Spectator play, with the court, stadium, players, shadows, HUD, music and sound effects.
+Tutorial, Challenge, Spectator and Pro Tour play, with the court, stadium, players, shadows, HUD, music and sound effects.
 
 | Milestone | |
 |---|:---:|
@@ -43,18 +44,17 @@ Tutorial, Challenge and Spectator play, with the court, stadium, players, shadow
 | VU1 microcode lifted to C++, the frame's VIF1 packets played natively: the 3D | ✅ |
 | Music and sound effects (the game's IOP modules on BozoEngine's sound) | ✅ |
 | Exhibition, Arcade, Tutorial, Challenge and Spectator | ✅ |
-| Pro Tour (its profile screen checked) | ⏳ |
+| Pro Tour: a new player made and saved to the memory card, a tournament's match played | ✅ |
 | The window build (`sct2`) at 60 frames a second | ✅ |
 | Matches at 60 frames a second | 🔧 |
 
-✅ works · 🔧 in progress · ⏳ not checked yet
+✅ works · 🔧 in progress
 
 [RECOMP_NOTES.md](RECOMP_NOTES.md) describes how the port works. [CHANGELOG.md](CHANGELOG.md) lists the releases.
 
 ### Known limits
 
 - Matches run at 35 to 60 frames a second on a desktop CPU: the lifted VU1 microcode is most of a match frame.
-- Pro Tour is checked up to its profile screen.
 
 ## For players
 
