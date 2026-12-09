@@ -19,10 +19,21 @@ namespace sct2
 {
     constexpr uint64_t kFramePeriodCycles = bozo::port::kEeClockHz * 1001u / 60000u;
 
+    // The main program's externals and the overlays' own overrides.
+    inline const std::vector<BozoExternalEntry> &externals()
+    {
+        static const std::vector<BozoExternalEntry> all = [] {
+            std::vector<BozoExternalEntry> v(sct2_external_table, sct2_external_table + sct2_external_count);
+            overlays::overrides(v);
+            return v;
+        }();
+        return all;
+    }
+
     inline bool installPort(const char *program, bozo::port::Registry &registry)
     {
         bozo::port::port()->install(registry);
-        const std::vector<uint32_t> missing = bozo::port::undeclared(registry, sct2_external_table, sct2_external_count);
+        const std::vector<uint32_t> missing = bozo::port::undeclared(registry, externals().data(), externals().size());
         if (missing.empty())
             return true;
         std::fprintf(stderr, "%s: %zu registered overrides are not externals of the generated code (regenerate):", program,
@@ -37,7 +48,7 @@ namespace sct2
     {
         d.setFunctions(sct2_function_table, sct2_function_count, sct2_resume_table, sct2_resume_count);
         std::string error;
-        if (!host.setUp(d, sct2_external_table, sct2_external_count, &registry, error))
+        if (!host.setUp(d, externals().data(), externals().size(), &registry, error))
         {
             std::fprintf(stderr, "%s: %s\n", program, error.c_str());
             return false;
