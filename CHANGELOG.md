@@ -10,6 +10,11 @@ the versions [Semantic Versioning](https://semver.org/).
   Cheats tab in the settings window (F2) switches them while playing; `SCT2_POINTS_TO`, `SCT2_SHORT_MATCH` and
   `SCT2_CHEATS_LOG` turn them on at launch.
 
+### Changed
+- Matches hold 60 frames a second: a match frame takes about half the time it did. VU1 runs a second lifted program
+  that keeps flags only where the microcode reads them, and the frame's replay keeps the materials, textures and
+  upload layouts it repeats.
+
 ### Fixed
 - A won Pro Tour match no longer stops the game: the match's end is reached through cases of a jump table
   (0x20A0C0) the recompiler did not find, now given as entry points (`recomp/sct2_entries.txt`).

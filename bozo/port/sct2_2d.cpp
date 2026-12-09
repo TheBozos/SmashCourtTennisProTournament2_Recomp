@@ -77,6 +77,7 @@ namespace sct2::draw2d
             std::array<Point, 3> queue{};
             Point fan{};
             uint32_t queued = 0, total = 0;
+            uint64_t serial = 0;
         };
 
         Gs g_gs;
@@ -156,17 +157,35 @@ namespace sct2::draw2d
         void emitTriangles(const Gs::Point *const *points, uint32_t count, bool flatLast)
         {
             const uint32_t c = (g_gs.prim >> 9) & 1;
-            std::shared_ptr<const bozo::render::Texture> texture;
-            Material m = material(c, texture);
+            static uint64_t madeAt = ~0ull, madeChanges = ~0ull;
+            static Material made;
+            static std::shared_ptr<const bozo::render::Texture> madeTexture;
+            if (madeAt != (g_gs.serial << 1 | c) || madeChanges != textures::changes())
+            {
+                madeTexture.reset();
+                made = material(c, madeTexture);
+                if (!((g_gs.prim >> 8) & 1))
+                    made.useQ = true;
+                madeAt = g_gs.serial << 1 | c;
+                madeChanges = textures::changes();
+            }
+            const std::shared_ptr<const bozo::render::Texture> &texture = madeTexture;
+            const Material &m = made;
             if (!m.colourMask)
                 return;
             const bool gouraud = (g_gs.prim >> 3) & 1;
             const float tw = texture ? float(texture->width) : 1.0f, th = texture ? float(texture->height) : 1.0f;
             const bool fst = (g_gs.prim >> 8) & 1;
-            if (!fst)
-                m.useQ = true;
-            if (g_draws.empty() || g_draws.back().texture != texture || !sameMaterial(g_draws.back().material, m))
-                g_draws.push_back({m, texture, {}});
+            static size_t joined = ~size_t(0);
+            static uint64_t joinedAt = ~0ull, joinedChanges = ~0ull;
+            if (joined != g_draws.size() || joinedAt != madeAt || joinedChanges != madeChanges)
+            {
+                if (g_draws.empty() || g_draws.back().texture != texture || !sameMaterial(g_draws.back().material, m))
+                    g_draws.push_back({m, texture, {}});
+                joined = g_draws.size();
+                joinedAt = madeAt;
+                joinedChanges = madeChanges;
+            }
             auto &out = g_draws.back().vertices;
             for (uint32_t k = 0; k < count; ++k)
             {
@@ -264,7 +283,7 @@ namespace sct2::draw2d
         {
             switch (reg)
             {
-            case 0x00: g_gs.prim = v; g_gs.total = 0; break;
+            case 0x00: g_gs.serial += g_gs.prim != v; g_gs.prim = v; g_gs.total = 0; break;
             case 0x01: g_gs.rgbaq = v; break;
             case 0x02: g_gs.st = v; break;
             case 0x03: g_gs.uv = v; break;
@@ -272,15 +291,15 @@ namespace sct2::draw2d
             case 0x05: vertex(v, false, true); break;
             case 0x0C: vertex(v, true, false); break;
             case 0x0D: vertex(v, false, false); break;
-            case 0x06: case 0x07: g_gs.tex0[reg - 0x06] = v; break;
-            case 0x08: case 0x09: g_gs.clamp[reg - 0x08] = v; break;
-            case 0x14: case 0x15: g_gs.tex1[reg - 0x14] = v; break;
+            case 0x06: case 0x07: g_gs.serial += g_gs.tex0[reg - 0x06] != v; g_gs.tex0[reg - 0x06] = v; break;
+            case 0x08: case 0x09: g_gs.serial += g_gs.clamp[reg - 0x08] != v; g_gs.clamp[reg - 0x08] = v; break;
+            case 0x14: case 0x15: g_gs.serial += g_gs.tex1[reg - 0x14] != v; g_gs.tex1[reg - 0x14] = v; break;
             case 0x18: case 0x19: g_gs.xyoffset[reg - 0x18] = v; break;
-            case 0x3B: g_gs.texa = v; break;
-            case 0x42: case 0x43: g_gs.alpha[reg - 0x42] = v; break;
-            case 0x47: case 0x48: g_gs.test[reg - 0x47] = v; break;
-            case 0x4C: case 0x4D: g_gs.frame[reg - 0x4C] = v; break;
-            case 0x4E: case 0x4F: g_gs.zbuf[reg - 0x4E] = v; break;
+            case 0x3B: g_gs.serial += g_gs.texa != v; g_gs.texa = v; break;
+            case 0x42: case 0x43: g_gs.serial += g_gs.alpha[reg - 0x42] != v; g_gs.alpha[reg - 0x42] = v; break;
+            case 0x47: case 0x48: g_gs.serial += g_gs.test[reg - 0x47] != v; g_gs.test[reg - 0x47] = v; break;
+            case 0x4C: case 0x4D: g_gs.serial += g_gs.frame[reg - 0x4C] != v; g_gs.frame[reg - 0x4C] = v; break;
+            case 0x4E: case 0x4F: g_gs.serial += g_gs.zbuf[reg - 0x4E] != v; g_gs.zbuf[reg - 0x4E] = v; break;
             case 0x50: g_gs.bitbltbuf = v; break;
             case 0x51: g_gs.trxpos = v; break;
             case 0x52: g_gs.trxreg = v; break;
@@ -436,6 +455,20 @@ namespace sct2::draw2d
                 if ((code >> 15) & 1)
                     addr += tops;
                 const uint32_t width = vl == 3 ? 16 : 32u >> vl, comps = vl == 3 ? 1 : vn + 1;
+                if (vl == 0 && !masked && mode == 0 && size_t(num) * comps <= words)
+                {
+                    for (uint32_t k = 0; k < num; ++k)
+                    {
+                        const uint32_t slot = (cl >= wl) ? addr + (k / wl) * cl + (k % wl) : addr + k;
+                        uint8_t *q = mem.data() + ((slot & 0x3FF) * 16);
+                        if (vn == 0)
+                            for (uint32_t c = 0; c < 4; ++c)
+                                std::memcpy(q + 4 * c, w + k, 4);
+                        else
+                            std::memcpy(q, w + size_t(k) * comps, 4 * comps);
+                    }
+                    return;
+                }
                 size_t bit = 0;
                 auto take = [&](uint32_t n) -> uint32_t {
                     const size_t word = bit / 32, shift = bit % 32;
@@ -569,10 +602,40 @@ namespace sct2::draw2d
             return rd<uint32_t>(m, a);
         }
 
-        void dmaList(uint8_t *m, uint32_t addr, uint32_t stop, uint32_t skip = 0)
+        // A tag's `qwc` quadwords from `data` after what `words` holds, each word's place in its quadword in `lane`.
+        void append(uint8_t *m, uint32_t data, uint32_t qwc, std::vector<uint32_t> &words, std::vector<uint8_t> &lane)
+        {
+            const size_t at = words.size(), n = size_t(qwc) * 4;
+            words.resize(at + n);
+            lane.resize(at + n);
+            const uint32_t from = data & 0x1FFFFFFu;
+            if (!((data & 0x80000000u) && g_spr) && from + n * 4 <= 0x2000000u)
+                std::memcpy(words.data() + at, m + from, n * 4);
+            else
+                for (size_t k = 0; k < n; ++k)
+                    words[at + k] = dmaWord(m, data + uint32_t(4 * k));
+            for (size_t k = 0; k < n; ++k)
+                lane[at + k] = uint8_t(k & 3);
+        }
+
+        // The words and lanes of each dmaList() nesting depth, kept from frame to frame.
+        struct Buffers
         {
             std::vector<uint32_t> words;
             std::vector<uint8_t> lane;
+        };
+        std::vector<std::unique_ptr<Buffers>> g_buffers;
+        size_t g_depth = 0;
+
+        void dmaList(uint8_t *m, uint32_t addr, uint32_t stop, uint32_t skip = 0)
+        {
+            if (g_buffers.size() <= g_depth)
+                g_buffers.push_back(std::make_unique<Buffers>());
+            Buffers &buffers = *g_buffers[g_depth++];
+            struct Leave { ~Leave() { --g_depth; } } leave;
+            std::vector<uint32_t> &words = buffers.words;
+            std::vector<uint8_t> &lane = buffers.lane;
+            words.clear(), lane.clear();
             Gif direct;
             uint32_t stack[2] = {}, depth = 0;
             for (int guard = 0; guard < 65536 && addr; ++guard)
@@ -594,8 +657,7 @@ namespace sct2::draw2d
                 {
                     words.push_back(dmaWord(m, addr + 8)), lane.push_back(2);
                     words.push_back(dmaWord(m, addr + 12)), lane.push_back(3);
-                    for (uint32_t k = 0; k < qwc * 4; ++k)
-                        words.push_back(dmaWord(m, data + 4 * k)), lane.push_back(uint8_t(k & 3));
+                    append(m, data, qwc, words, lane);
                 }
                 if (id == 7 || id == 0)
                     break;

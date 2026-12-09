@@ -46,15 +46,11 @@ Tutorial, Challenge, Spectator and Pro Tour play, with the court, stadium, playe
 | Exhibition, Arcade, Tutorial, Challenge and Spectator | ✅ |
 | Pro Tour: a new player made and saved to the memory card, a tournament's match played | ✅ |
 | The window build (`sct2`) at 60 frames a second | ✅ |
-| Matches at 60 frames a second | 🔧 |
+| Matches at 60 frames a second | ✅ |
 
-✅ works · 🔧 in progress
+✅ works
 
 [RECOMP_NOTES.md](RECOMP_NOTES.md) describes how the port works. [CHANGELOG.md](CHANGELOG.md) lists the releases.
-
-### Known limits
-
-- Matches run at 35 to 60 frames a second on a desktop CPU: the lifted VU1 microcode is most of a match frame.
 
 ## For players
 
