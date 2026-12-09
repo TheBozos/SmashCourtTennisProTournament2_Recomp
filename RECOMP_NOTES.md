@@ -13,7 +13,13 @@ the disc image (`--iso`).
 
 `SLUS_209.33` is stripped, entry `0x100000`: `.text` at `0x100000` and `.staytrash` at `0x46EA80`, writable and
 executable. `recomp/sct2_symbols.txt` names the Sony library functions by address; `bozo-recomp` binds them to
-BozoEngine's native libraries and compiles the rest.
+BozoEngine's native libraries and compiles the rest. `recomp/sct2_entries.txt` gives it the entry points it cannot find
+(`--entries`): the jump table at `0x20A0C0`, whose index is bounded away from its `jr` at `0x175868`, has cases 3, 4, 5
+and 8 the analysis misses, and case 8 ends a Pro Tour match.
+
+An override of code in one overlay carries a `// bozo:module <constant> <module>` line: `tools/sct2_overrides_list.py`
+tags it, so it is an external of that module only, and `sct2::overlays::overrides` adds it to the externals the host
+binds. The cheats' point award (`0x478CC0`, in `ovl_21381a`) is one.
 
 The game loads three code overlays into `.staytrash`. The ELF's table at `0x1A7E10` lists them: LZ-packed images at
 LSN `0x213932`, `0x21381A` and `0x2138A8`, each behind a 16-byte sector header whose word at `+8` gives the packing's
