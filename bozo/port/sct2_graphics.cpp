@@ -1,6 +1,7 @@
 // SCTPT2's hardware-only output instructions: no consumer exists natively, so they are replaced before they reach MMIO.
 #include "sct2_graphics.h"
 #include "sct2_2d.h"
+#include "sct2_cheats.h"
 #include "sct2_movie.h"
 
 #include "bozo/app/frame_pacer.h"
@@ -110,6 +111,7 @@ namespace sct2::graphics
             const int32_t self = bozo::port::currentThread(rt);
             if (g_sleeping.erase(self))
             {
+                cheats::frame(ram, rt);
                 draw2d::publish(ram);
                 g_pacer.setCap(60);
                 g_pacer.setPaced(bozo::port::realTime(rt));

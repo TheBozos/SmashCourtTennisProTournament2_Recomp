@@ -1,5 +1,6 @@
 #include "sct2_2d.h"
 #include "sct2_audio.h"
+#include "sct2_cheats.h"
 #include "sct2_graphics.h"
 #include "sct2_movie.h"
 #include "sct2_vu0.h"
@@ -37,6 +38,7 @@ namespace
         sct2::draw2d::install(runtime);
         sct2::movie::install(runtime);
         sct2::vu0::install(runtime);
+        sct2::cheats::install(runtime);
     }
 }
 
