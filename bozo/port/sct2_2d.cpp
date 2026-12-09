@@ -77,6 +77,7 @@ namespace sct2::draw2d
             std::array<Point, 3> queue{};
             Point fan{};
             uint32_t queued = 0, total = 0;
+            uint64_t serial = 0;
         };
 
         Gs g_gs;
@@ -156,17 +157,35 @@ namespace sct2::draw2d
         void emitTriangles(const Gs::Point *const *points, uint32_t count, bool flatLast)
         {
             const uint32_t c = (g_gs.prim >> 9) & 1;
-            std::shared_ptr<const bozo::render::Texture> texture;
-            Material m = material(c, texture);
+            static uint64_t madeAt = ~0ull, madeChanges = ~0ull;
+            static Material made;
+            static std::shared_ptr<const bozo::render::Texture> madeTexture;
+            if (madeAt != (g_gs.serial << 1 | c) || madeChanges != textures::changes())
+            {
+                madeTexture.reset();
+                made = material(c, madeTexture);
+                if (!((g_gs.prim >> 8) & 1))
+                    made.useQ = true;
+                madeAt = g_gs.serial << 1 | c;
+                madeChanges = textures::changes();
+            }
+            const std::shared_ptr<const bozo::render::Texture> &texture = madeTexture;
+            const Material &m = made;
             if (!m.colourMask)
                 return;
             const bool gouraud = (g_gs.prim >> 3) & 1;
             const float tw = texture ? float(texture->width) : 1.0f, th = texture ? float(texture->height) : 1.0f;
             const bool fst = (g_gs.prim >> 8) & 1;
-            if (!fst)
-                m.useQ = true;
-            if (g_draws.empty() || g_draws.back().texture != texture || !sameMaterial(g_draws.back().material, m))
-                g_draws.push_back({m, texture, {}});
+            static size_t joined = ~size_t(0);
+            static uint64_t joinedAt = ~0ull, joinedChanges = ~0ull;
+            if (joined != g_draws.size() || joinedAt != madeAt || joinedChanges != madeChanges)
+            {
+                if (g_draws.empty() || g_draws.back().texture != texture || !sameMaterial(g_draws.back().material, m))
+                    g_draws.push_back({m, texture, {}});
+                joined = g_draws.size();
+                joinedAt = madeAt;
+                joinedChanges = madeChanges;
+            }
             auto &out = g_draws.back().vertices;
             for (uint32_t k = 0; k < count; ++k)
             {
@@ -264,7 +283,7 @@ namespace sct2::draw2d
         {
             switch (reg)
             {
-            case 0x00: g_gs.prim = v; g_gs.total = 0; break;
+            case 0x00: g_gs.serial += g_gs.prim != v; g_gs.prim = v; g_gs.total = 0; break;
             case 0x01: g_gs.rgbaq = v; break;
             case 0x02: g_gs.st = v; break;
             case 0x03: g_gs.uv = v; break;
@@ -272,15 +291,15 @@ namespace sct2::draw2d
             case 0x05: vertex(v, false, true); break;
             case 0x0C: vertex(v, true, false); break;
             case 0x0D: vertex(v, false, false); break;
-            case 0x06: case 0x07: g_gs.tex0[reg - 0x06] = v; break;
-            case 0x08: case 0x09: g_gs.clamp[reg - 0x08] = v; break;
-            case 0x14: case 0x15: g_gs.tex1[reg - 0x14] = v; break;
+            case 0x06: case 0x07: g_gs.serial += g_gs.tex0[reg - 0x06] != v; g_gs.tex0[reg - 0x06] = v; break;
+            case 0x08: case 0x09: g_gs.serial += g_gs.clamp[reg - 0x08] != v; g_gs.clamp[reg - 0x08] = v; break;
+            case 0x14: case 0x15: g_gs.serial += g_gs.tex1[reg - 0x14] != v; g_gs.tex1[reg - 0x14] = v; break;
             case 0x18: case 0x19: g_gs.xyoffset[reg - 0x18] = v; break;
-            case 0x3B: g_gs.texa = v; break;
-            case 0x42: case 0x43: g_gs.alpha[reg - 0x42] = v; break;
-            case 0x47: case 0x48: g_gs.test[reg - 0x47] = v; break;
-            case 0x4C: case 0x4D: g_gs.frame[reg - 0x4C] = v; break;
-            case 0x4E: case 0x4F: g_gs.zbuf[reg - 0x4E] = v; break;
+            case 0x3B: g_gs.serial += g_gs.texa != v; g_gs.texa = v; break;
+            case 0x42: case 0x43: g_gs.serial += g_gs.alpha[reg - 0x42] != v; g_gs.alpha[reg - 0x42] = v; break;
+            case 0x47: case 0x48: g_gs.serial += g_gs.test[reg - 0x47] != v; g_gs.test[reg - 0x47] = v; break;
+            case 0x4C: case 0x4D: g_gs.serial += g_gs.frame[reg - 0x4C] != v; g_gs.frame[reg - 0x4C] = v; break;
+            case 0x4E: case 0x4F: g_gs.serial += g_gs.zbuf[reg - 0x4E] != v; g_gs.zbuf[reg - 0x4E] = v; break;
             case 0x50: g_gs.bitbltbuf = v; break;
             case 0x51: g_gs.trxpos = v; break;
             case 0x52: g_gs.trxreg = v; break;
