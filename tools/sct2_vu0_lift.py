@@ -10,6 +10,7 @@ cycles after it, Q from 7 (13 for RSQRT) after its DIV, and WAITQ waits for it.
 --unit 1 lifts VU1's microcode instead (the VIF1 chain at 0x1A4D40), with its 16 KB of memory, XGKICK handing a GIF
 packet to the caller and XTOP / XITOP reading VIF1's TOP and ITOP.
 """
+import re
 import struct
 import sys
 from pathlib import Path
@@ -287,7 +288,7 @@ def lower(p):
     raise ValueError(f'lower {w:#010x} at {p.pc:#x} is not lifted')
 
 
-def pair_code(p):
+def pair_code(p, flags=True, armed=True):
     ucode, ureads, uwrites, fm, cl = upper(p)
     lcode, lreads, lwrites, q, br = lower(p)
     reads = sorted(r for r in (ureads | lreads) if r)
@@ -309,13 +310,20 @@ def pair_code(p):
         taken = 'true' if kind == 'reg' else cond
         out.append(f'      newTaken = {taken}; newTo = {to};')
     if ucode:
-        out.append(f'      {ucode.replace("(ctx, ", "(&fmac, ", 1)} fmacEnd();' if fm else f'      {ucode}')
+        if fm and not flags:
+            ucode = re.sub(r'^(add|sub|mul|madd|msub)\(ctx, ', r'\1Bare(&fmac, ', ucode)
+        if fm and flags == 'zs' and re.match(r'^(add|sub|mul|madd|msub)\(ctx, ', ucode):
+            out.append(f'      fmacZs({re.sub(r"^(add|sub|mul|madd|msub)[(]ctx, ", r"[1]Zs(&fmac, ".replace("[1]", chr(92) + "1"), ucode)[:-1]});')
+        else:
+            out.append(f'      {ucode.replace("(ctx, ", "(&fmac, ", 1)}{" fmacEnd();" if flags else ""}' if fm else f'      {ucode}')
     if lcode and q != 'wait':
         out.append(f'      {lcode}')
     for n in (uwrites | lwrites):
         if n:
             out.append(f'      written({n});')
     out.append('    }')
+    if not armed:
+        return out
     out.append('    if (armed) { armed = false; if (armedTaken) { if (armedEnd) { tpc = armedTo; finish(); return; } '
                'pc = armedTo; goto dispatch; } if (armedEnd) { tpc = ' + f'{p.pc + 8:#x}u' + '; finish(); return; } }')
     if br or p.e:
@@ -339,12 +347,165 @@ def lift(code):
     return lines
 
 
+def status_reads(p):
+    """What the lower half reads of the flags: (current, sticky), or None for an FSSET."""
+    if p.loi:
+        return False, False
+    op7 = (p.lo >> 25) & 0x7F
+    if op7 == 0x15:
+        return None
+    if op7 in (0x14, 0x17):
+        return True, True
+    if op7 == 0x16:
+        m = ((p.lo >> 10) & 0x800) | (p.lo & 0x7FF)
+        return bool(m & 0x3F), bool(m & 0xFC0)
+    if op7 in (0x18, 0x1A, 0x1B):
+        return True, False
+    return False, False
+
+
+def flow(pairs, last, jumps):
+    """Successors of each pair as VU1 runs them (a branch goes after its next pair, an E bit stops after it); a
+    register jump goes to one of `jumps` or to the return address of a BAL or JALR."""
+    links = succ_of_reg(pairs, last, jumps)
+    succ = {}
+    for pc in range(0, last + 8, 8):
+        succ.setdefault(pc, {pc + 8})
+    for pc in range(0, last + 8, 8):
+        p = pairs[pc]
+        br = p.branch()
+        if br or p.e:
+            nxt = pairs.get(pc + 8)
+            if nxt is None or nxt.branch() or nxt.e:
+                return None
+            succ[pc] = {pc + 8}
+            if p.e:
+                succ[pc + 8] = set()
+            elif br[0] == 'reg':
+                succ[pc + 8] = links
+            elif br[0] == 'jump':
+                succ[pc + 8] = {br[1]}
+            else:
+                succ[pc + 8] = {br[1], pc + 16}
+    return succ
+
+
+def succ_of_reg(pairs, last, jumps):
+    return {pc + 16 for pc, p in pairs.items() if pc <= last and not p.loi and (p.lo >> 25) & 0x7F in (0x21, 0x25)} | set(jumps)
+
+
+def live_flags(pairs, last, entries, jumps):
+    """The FMAC instructions whose flags some flag read can see, starting from `entries`; None when a read may see
+    flags from before an entry (the analysis does not hold)."""
+    succ = flow(pairs, last, jumps)
+    if succ is None:
+        return None
+    preds = {pc: set() for pc in succ}
+    for pc, to in succ.items():
+        for t in to:
+            preds.setdefault(t, set()).add(pc)
+    fmac = {pc for pc, p in pairs.items() if pc <= last and upper(p)[3]}
+    starts = set(entries)
+    for pc, to in succ.items():
+        if not to and pc + 8 <= last:
+            starts.add(pc + 8)
+    needed = set()
+    for r in range(0, last + 8, 8):
+        reads = status_reads(pairs[r])
+        if not reads or not any(reads):
+            continue
+        cur, sticky = reads
+        if r in starts:
+            return None
+        if cur:
+            seen, todo = set(), [(q, 1) for q in preds.get(r, ())]
+            while todo:
+                pc, dist = todo.pop()
+                if (pc, dist) in seen:
+                    continue
+                seen.add((pc, dist))
+                if pc in fmac:
+                    needed.add(pc)
+                    if dist >= 4:
+                        continue
+                if pc in starts or not preds.get(pc):
+                    return None
+                todo += [(q, min(dist + 1, 4)) for q in preds[pc]]
+        if sticky:
+            seen, todo = set(), list(preds.get(r, ()))
+            while todo:
+                pc = todo.pop()
+                if pc in seen:
+                    continue
+                seen.add(pc)
+                if status_reads(pairs[pc]) is None:
+                    continue
+                if pc in fmac:
+                    needed.add(pc)
+                if pc in starts or not preds.get(pc):
+                    return None
+                todo += list(preds[pc])
+    return needed
+
+
+def lift_fast(code, entries, jumps):
+    """lift()'s program for runs started at `entries`, the flags kept only where a flag read sees them and each
+    branch taken after its next pair without the run-time check; None when the analysis does not hold."""
+    pairs = {}
+    for pc in range(0, len(code), 8):
+        lo, up = struct.unpack_from('<II', code, pc)
+        pairs[pc] = Pair(pc, lo, up)
+    last = max(pc for pc, p in pairs.items() if p.lo or p.up) + 8
+    needed = live_flags(pairs, last, entries, jumps)
+    targets = sorted(set(succ_of_reg(pairs, last, jumps)))
+    if needed is None:
+        return None
+    zs = True
+    for p in pairs.values():
+        reads = status_reads(p)
+        if reads and any(reads):
+            op7 = (p.lo >> 25) & 0x7F
+            if op7 != 0x16 or (((p.lo >> 10) & 0x800) | (p.lo & 0x7FF)) & ~0xC3:
+                zs = False
+    kind = 'zs' if zs else True
+    lines = ['    switch (pc)', '    {']
+    for pc in range(0, last + 8, 8):
+        lines.append(f'    case {pc:#x}u: goto L_{pc:04x};')
+    lines += ['    default: return;', '    }']
+    for pc in range(0, last + 8, 8):
+        p = pairs[pc]
+        lines += pair_code(p, kind if pc in needed else False, False)
+        br = p.branch()
+        if not (br or p.e):
+            continue
+        lines += pair_code(pairs[pc + 8], kind if pc + 8 in needed else False, False)[1:]
+        if p.e and br:
+            to = 'newTo' if br[0] == 'reg' else 'newTaken ? newTo : ' + f'{pc + 16:#x}u'
+            lines.append(f'    tpc = {to}; finish(); return;')
+        elif p.e:
+            lines.append(f'    tpc = {pc + 16:#x}u; finish(); return;')
+        elif br[0] == 'reg':
+            lines.append('    switch (newTo)')
+            lines.append('    {')
+            lines += [f'    case {t:#x}u: goto L_{t:04x};' for t in targets]
+            lines.append('    default: unknownJump(newTo); pc = newTo; goto dispatch;')
+            lines.append('    }')
+        elif br[0] == 'jump':
+            lines.append(f'    goto L_{br[1]:04x};')
+        else:
+            lines.append(f'    if (newTaken) goto L_{br[1]:04x};')
+            lines.append(f'    goto L_{pc + 16:04x};')
+    lines.append('    tpc = 0; finish(); return;')
+    return lines
+
+
 HEADER = '''// Generated by tools/sct2_vu0_lift.py from SLUS_209.33's VU0 microcode. Do not edit.
 #include "sct2_vu0.h"
 
 #include "bozo/ops_vu0.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 namespace sct2::@NS@
@@ -367,6 +528,154 @@ namespace sct2::@NS@
             return flags;
         }
 
+        [[maybe_unused]] bool g_exactOnly = false;
+
+        [[maybe_unused]] void unknownJump(uint32_t to)
+        {
+            if (!g_exactOnly)
+                std::fprintf(stderr, "[vu] jump to %#x outside the known tables, the fast program is off\\n", to);
+            g_exactOnly = true;
+        }
+
+        // FMAC operations whose flags nothing reads: the result without them (the four-fields shortcut of
+        // ops_vu0.h, or the whole operation where it does not hold).
+#ifdef BOZO_VU0_SIMD
+        // ops_vu0.h's simd::mul and simd::add for a run under MXCSR's DAZ and FTZ (lift_fast()'s programs): a zero or
+        // denormal operand is then the signed zero the PS2 makes of it, so the host's result is the PS2's wherever the
+        // shortcut holds, and the tests stay off the result's path. Zero or denormal below 0x00800000, exponent 255
+        // above 0x7F7FFFFF, exponent 1 below 0x01000000.
+        BOZO_INLINE __m128i magnitude(__m128i x) { return _mm_and_si128(x, _mm_set1_epi32(0x7FFFFFFF)); }
+        BOZO_INLINE __m128i small(__m128i m) { return _mm_cmplt_epi32(m, _mm_set1_epi32(0x00800000)); }
+        BOZO_INLINE __m128i huge(__m128i m) { return _mm_cmpgt_epi32(m, _mm_set1_epi32(0x7F7FFFFF)); }
+        BOZO_INLINE __m128i bareMul(__m128i s, __m128i t, __m128i &bad)
+        {
+            const __m128i ms = magnitude(s), mt = magnitude(t);
+            const __m128i z = _mm_or_si128(small(ms), small(mt));
+            const __m128i p = _mm_castps_si128(_mm_mul_ps(_mm_castsi128_ps(s), _mm_castsi128_ps(t)));
+            const __m128i mp = magnitude(p);
+            bad = _mm_or_si128(bad, _mm_or_si128(_mm_or_si128(huge(ms), huge(mt)),
+                                                 _mm_or_si128(huge(mp), _mm_andnot_si128(z, _mm_cmplt_epi32(mp, _mm_set1_epi32(0x01000000))))));
+            return p;
+        }
+        BOZO_INLINE __m128i bareAdd(__m128i a, __m128i b, __m128i &bad)
+        {
+            const __m128i ma = magnitude(a), mb = magnitude(b);
+            const __m128i either = _mm_or_si128(small(ma), small(mb));
+            const __m128i sum = _mm_castps_si128(_mm_add_ps(_mm_castsi128_ps(a), _mm_castsi128_ps(b)));
+            const __m128i ms = magnitude(sum);
+            bad = _mm_or_si128(bad, _mm_or_si128(_mm_andnot_si128(either, _mm_or_si128(_mm_or_si128(huge(ma), huge(mb)), small(ms))),
+                                                 huge(ms)));
+            return sum;
+        }
+        template <simd::Op op>
+        BOZO_INLINE bool bare(Vec &d, const Vec &acc, const Vec &s, const Vec &t, uint32_t dest)
+        {
+            const __m128i S = simd::load(s), T = simd::load(t), on = simd::lanes(dest);
+            __m128i bad = _mm_setzero_si128(), r;
+            if constexpr (op == simd::Op::Add)
+                r = bareAdd(S, T, bad);
+            else if constexpr (op == simd::Op::Sub)
+                r = bareAdd(S, _mm_xor_si128(T, simd::signBits()), bad);
+            else if constexpr (op == simd::Op::Mul)
+                r = bareMul(S, T, bad);
+            else
+            {
+                const __m128i p = bareMul(S, T, bad);
+                r = bareAdd(simd::load(acc), op == simd::Op::Madd ? p : _mm_xor_si128(p, simd::signBits()), bad);
+            }
+            if (_mm_movemask_epi8(_mm_and_si128(bad, on)) != 0)
+                return false;
+            _mm_storeu_si128(reinterpret_cast<__m128i *>(d.u), simd::select(on, r, simd::load(d)));
+            return true;
+        }
+        // As bare(), with the Z and S status bits of the result in `zs` (the only flags lift_fast()'s callers read then).
+        template <simd::Op op>
+        BOZO_INLINE bool zsOnly(Vec &d, const Vec &acc, const Vec &s, const Vec &t, uint32_t dest, uint32_t &zs)
+        {
+            const __m128i S = simd::load(s), T = simd::load(t), on = simd::lanes(dest);
+            __m128i bad = _mm_setzero_si128(), r;
+            if constexpr (op == simd::Op::Add)
+                r = bareAdd(S, T, bad);
+            else if constexpr (op == simd::Op::Sub)
+                r = bareAdd(S, _mm_xor_si128(T, simd::signBits()), bad);
+            else if constexpr (op == simd::Op::Mul)
+                r = bareMul(S, T, bad);
+            else
+            {
+                const __m128i p = bareMul(S, T, bad);
+                r = bareAdd(simd::load(acc), op == simd::Op::Madd ? p : _mm_xor_si128(p, simd::signBits()), bad);
+            }
+            if (_mm_movemask_epi8(_mm_and_si128(bad, on)) != 0)
+                return false;
+            _mm_storeu_si128(reinterpret_cast<__m128i *>(d.u), simd::select(on, r, simd::load(d)));
+            const __m128i ro = _mm_and_si128(on, r);
+            const int z = _mm_movemask_ps(_mm_castsi128_ps(_mm_and_si128(on, _mm_cmpeq_epi32(magnitude(ro), _mm_setzero_si128()))));
+            const int sg = _mm_movemask_ps(_mm_castsi128_ps(ro));
+            zs = (z ? 1u : 0u) | (sg ? 2u : 0u);
+            return true;
+        }
+#define SCT2_ZS(op, acc) { uint32_t zs; if (zsOnly<simd::Op::op>(d, acc, s, t, dest, zs)) return zs; }
+#define SCT2_BARE(op, acc) if (bare<simd::Op::op>(d, acc, s, t, dest)) return;
+#else
+#define SCT2_ZS(op, acc)
+#define SCT2_BARE(op, acc)
+#endif
+        BOZO_INLINE uint32_t addZs(R5900Context *ctx, Vec &d, const Vec &s, const Vec &t, uint32_t dest)
+        {
+            SCT2_ZS(Add, s)
+            addExact(ctx, d, s, t, dest);
+            return ctx->vu0_status & 3u;
+        }
+        BOZO_INLINE uint32_t subZs(R5900Context *ctx, Vec &d, const Vec &s, const Vec &t, uint32_t dest)
+        {
+            SCT2_ZS(Sub, s)
+            subExact(ctx, d, s, t, dest);
+            return ctx->vu0_status & 3u;
+        }
+        BOZO_INLINE uint32_t mulZs(R5900Context *ctx, Vec &d, const Vec &s, const Vec &t, uint32_t dest)
+        {
+            SCT2_ZS(Mul, s)
+            mulExact(ctx, d, s, t, dest);
+            return ctx->vu0_status & 3u;
+        }
+        BOZO_INLINE uint32_t maddZs(R5900Context *ctx, Vec &d, const Vec &acc, const Vec &s, const Vec &t, uint32_t dest)
+        {
+            SCT2_ZS(Madd, acc)
+            maddExact(ctx, d, acc, s, t, dest);
+            return ctx->vu0_status & 3u;
+        }
+        BOZO_INLINE uint32_t msubZs(R5900Context *ctx, Vec &d, const Vec &acc, const Vec &s, const Vec &t, uint32_t dest)
+        {
+            SCT2_ZS(Msub, acc)
+            msubExact(ctx, d, acc, s, t, dest);
+            return ctx->vu0_status & 3u;
+        }
+        BOZO_INLINE void addBare(R5900Context *ctx, Vec &d, const Vec &s, const Vec &t, uint32_t dest)
+        {
+            SCT2_BARE(Add, s)
+            addExact(ctx, d, s, t, dest);
+        }
+        BOZO_INLINE void subBare(R5900Context *ctx, Vec &d, const Vec &s, const Vec &t, uint32_t dest)
+        {
+            SCT2_BARE(Sub, s)
+            subExact(ctx, d, s, t, dest);
+        }
+        BOZO_INLINE void mulBare(R5900Context *ctx, Vec &d, const Vec &s, const Vec &t, uint32_t dest)
+        {
+            SCT2_BARE(Mul, s)
+            mulExact(ctx, d, s, t, dest);
+        }
+        BOZO_INLINE void maddBare(R5900Context *ctx, Vec &d, const Vec &acc, const Vec &s, const Vec &t, uint32_t dest)
+        {
+            SCT2_BARE(Madd, acc)
+            maddExact(ctx, d, acc, s, t, dest);
+        }
+        BOZO_INLINE void msubBare(R5900Context *ctx, Vec &d, const Vec &acc, const Vec &s, const Vec &t, uint32_t dest)
+        {
+            SCT2_BARE(Msub, acc)
+            msubExact(ctx, d, acc, s, t, dest);
+        }
+
         inline void mfir(Vec &d, uint32_t v, uint32_t dest)
         {
             const uint32_t x = static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(v)));
@@ -377,7 +686,9 @@ namespace sct2::@NS@
 
     }
 
-    // The microcode from `pc` until it stops, on `ctx`'s VU registers and the unit's memory (`mask` + 1 quadwords).
+'''
+
+FUNC = '''    // The microcode from `pc` until it stops, on `ctx`'s VU registers and the unit's memory (`mask` + 1 quadwords).
     void runUnit(uint32_t pc, R5900Context *ctx, uint8_t *mem, uint32_t mask, uint32_t itop, uint32_t top, uint32_t &tpc,
                  void (*kick)(void *, uint32_t), void *user)
     {
@@ -456,6 +767,13 @@ namespace sct2::@NS@
             if (flagCount < 8)
                 flags[(flagHead + flagCount++) & 7u] = next;
         };
+        auto fmacZs = [&](uint32_t zs) {
+            const Pending next = {cycle + 4, 0, zs, true};
+            if (flagCount == 8)
+                flagsNow();
+            if (flagCount < 8)
+                flags[(flagHead + flagCount++) & 7u] = next;
+        };
         auto clipNow = [&] {
             unsigned done = 0;
             while (done < clipCount && clips[done].at <= cycle)
@@ -486,11 +804,34 @@ namespace sct2::@NS@
     dispatch:
 '''
 
-FOOTER = '''    }
+# lift_fast()'s programs run with MXCSR's DAZ and FTZ on (the bare operations rely on them), the caller's MXCSR back for
+# XGKICK's callback and on return.
+FTZ = '''        struct Csr
+        {
+            unsigned saved = _mm_getcsr();
+            Csr() { _mm_setcsr(saved | 0x8040u); }
+            ~Csr() { _mm_setcsr(saved); }
+        } csr;
+        auto hostKick = [&](uint32_t qw) {
+            _mm_setcsr(csr.saved);
+            kick(user, qw);
+            _mm_setcsr(csr.saved | 0x8040u);
+        };
+'''
 
+FOOTER = '''
 @WRAPPER@
 }
 '''
+
+# Where the game starts VU1 (MSCAL) or continues it (MSCNT), as its runs show: runs from them take lift_fast()'s
+# program, others the whole model.
+ENTRIES = {1: (0x0, 0x148, 0x1A0, 0x1B80, 0x1B98, 0x1CD8, 0x1D50, 0x1D88, 0x2150, 0x2CF0, 0x2D18, 0x2D70, 0x2DB8)}
+
+# The tables of addresses the microcode loads into a register to jump through (the quads at 24 onwards), as its runs
+# show; a jump anywhere else turns lift_fast()'s program off.
+JUMPS = {1: (0x540, 0x230, 0x6B0, 0x3D8, 0x810, 0x8B8, 0x950, 0xA38,
+             0x2638, 0x21E8, 0x2838, 0x2418, 0x2A28, 0x2B20, 0x2BB8, 0x2CE0)}
 
 WRAPPERS = {
     0: '''    void run(uint32_t pc, R5900Context *ctx, Runtime *rt, uint32_t itop, uint32_t &tpc)
@@ -500,7 +841,7 @@ WRAPPERS = {
     1: '''    void run(uint32_t pc, R5900Context *ctx, uint8_t *mem, uint32_t itop, uint32_t top, uint32_t &tpc,
              void (*kick)(void *, uint32_t), void *user)
     {
-        runUnit(pc, ctx, mem, 0x3FFu, itop, top, tpc, kick, user);
+@FAST@        runUnit(pc, ctx, mem, 0x3FFu, itop, top, tpc, kick, user);
     }''',
 }
 
@@ -508,10 +849,25 @@ WRAPPERS = {
 def main():
     elf = Path(sys.argv[1]).read_bytes()
     unit = 1 if '--unit' in sys.argv and sys.argv[sys.argv.index('--unit') + 1] == '1' else 0
-    lines = lift(microcode(elf, unit))
-    body = '\n'.join(lines)
-    body = body.replace('broadcast(q)', '(qNow(), broadcast(qbits))')
-    text = (HEADER + body + '\n' + FOOTER).replace('@NS@', 'vu1' if unit else 'vu0').replace('#include "sct2_vu0.h"', '#include "sct2_vu1.h"' if unit else '#include "sct2_vu0.h"').replace('@WRAPPER@', WRAPPERS[unit])
+    code = microcode(elf, unit)
+
+    def program(name, lines, ftz=False):
+        body = '\n'.join(lines).replace('broadcast(q)', '(qNow(), broadcast(qbits))')
+        head = FUNC.replace('runUnit', name)
+        if ftz:
+            body = body.replace('kick(user, ', 'hostKick(')
+            head = head.replace('    dispatch:\n', FTZ + '    dispatch:\n')
+        return head + body + '\n    }\n'
+
+    text = HEADER + program('runUnit', lift(code))
+    fast = lift_fast(code, ENTRIES[unit], JUMPS[unit]) if unit in ENTRIES else None
+    if fast is not None:
+        text += '\n' + program('runFast', fast, True)
+    cases = ''
+    if fast is not None:
+        cases = ('        if (!g_exactOnly)\n        switch (pc)\n        {\n' + ''.join(f'        case {pc:#x}u:\n' for pc in ENTRIES[unit]) +
+                 '            return runFast(pc, ctx, mem, 0x3FFu, itop, top, tpc, kick, user);\n        }\n')
+    text = (text + FOOTER).replace('@NS@', 'vu1' if unit else 'vu0').replace('#include "sct2_vu0.h"', '#include "sct2_vu1.h"' if unit else '#include "sct2_vu0.h"').replace('@WRAPPER@', WRAPPERS[unit]).replace('@FAST@', cases)
     out = Path(sys.argv[2])
     if not out.exists() or out.read_text() != text:
         out.write_text(text)
