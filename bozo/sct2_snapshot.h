@@ -141,7 +141,7 @@ namespace sct2::snapshot
                                 ty = m.clampV ? std::clamp(ty, 0, int(t->height) - 1) : int(unsigned(ty) % t->height);
                                 const uint32_t texel = t->rgba[size_t(ty) * t->width + tx];
                                 const int tr = texel & 0xFF, tg = (texel >> 8) & 0xFF, tb = (texel >> 16) & 0xFF,
-                                          ta = int(((texel >> 24) & 0xFF) * 128 / 255);
+                                          ta = int(texel >> 24);
                                 if (m.textureFunction == Material::TextureFunction::Decal)
                                     r = tr, g = tg, b = tb, a = m.textureAlpha ? ta : a;
                                 else
