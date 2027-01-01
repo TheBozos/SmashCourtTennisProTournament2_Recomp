@@ -10,13 +10,13 @@ Not an emulator: the game's own MIPS R5900 code, rebuilt as a native program on 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-1b8cff)
 ![Compiler](https://img.shields.io/badge/compiler-GCC%20%7C%20Clang-1b8cff)
 ![Based on](https://img.shields.io/badge/based%20on-BozoEngine-17a35b)
-![Status](https://img.shields.io/badge/status-in%20progress-e3a21a)
+![Status](https://img.shields.io/badge/status-playable-17a35b)
 
-<img src="docs/screenshots/title_screen.jpg" width="49%"> <img src="docs/screenshots/main_menu.jpg" width="49%">
-<img src="docs/screenshots/player_select.jpg" width="49%"> <img src="docs/screenshots/match_play.jpg" width="49%">
-<img src="docs/screenshots/pro_tour_appearance.jpg" width="49%"> <img src="docs/screenshots/pro_tour_clay.jpg" width="49%">
+<img src="docs/screenshots/match_play.jpg" width="49%" alt="A baseline rally on a hard court"> <img src="docs/screenshots/replay.jpg" width="49%" alt="A baseline shot during a replay">
+<img src="docs/screenshots/player_select.jpg" width="49%" alt="Andy Roddick and Tim Henman on the player selection screen"> <img src="docs/screenshots/match_intro.jpg" width="49%" alt="World Tournament quarterfinal between Roddick and Blake">
+<img src="docs/screenshots/pro_tour_appearance.jpg" width="49%" alt="Choosing a new Pro Tour player's appearance"> <img src="docs/screenshots/pro_tour_mission.jpg" width="49%" alt="A Pro Tour mission to hit NICE serves on clay">
 
-<sub>Captured from the window build (<code>sct2</code>) at 1280x896.</sub>
+<sub>Captured in the BozoEngine window build. The bottom row shows Pro Tour.</sub>
 
 </div>
 
@@ -30,9 +30,12 @@ Not an emulator: the game's own MIPS R5900 code, rebuilt as a native program on 
 
 ## Status
 
-The game runs on BozoEngine with nothing emulated: no GS, VIF, DMA controller or IOP. It boots through the memory card
-check, the intro movie (with its sound), the title, the menus and the selection screens into Exhibition, Arcade,
-Tutorial, Challenge, Spectator and Pro Tour play, with the court, stadium, players, shadows, HUD, music and sound effects.
+[Windows and Linux downloads](https://github.com/TheBozos/SmashCourtTennisProTournament2_Recomp/releases/latest)
+include the launcher. [Prepare the game](#for-players) with your own US disc image.
+
+The BozoEngine build runs Exhibition, Arcade, Tutorial, Challenge, Spectator and Pro Tour. In Pro Tour you can
+create a player, save to a memory card and finish a tournament match. The [0.2.0 release](CHANGELOG.md)
+fixed a bug that stopped the game after a win.
 
 | Milestone | |
 |---|:---:|
@@ -44,9 +47,8 @@ Tutorial, Challenge, Spectator and Pro Tour play, with the court, stadium, playe
 | VU1 microcode lifted to C++, the frame's VIF1 packets played natively: the 3D | ✅ |
 | Music and sound effects (the game's IOP modules on BozoEngine's sound) | ✅ |
 | Exhibition, Arcade, Tutorial, Challenge and Spectator | ✅ |
-| Pro Tour: a new player made and saved to the memory card, a tournament's match played | ✅ |
-| The window build (`sct2`) at 60 frames a second | ✅ |
-| Matches at 60 frames a second | ✅ |
+| Pro Tour player creation, saves and tournament matches | ✅ |
+| Menus and matches at 60 frames a second in the window build (`sct2`) | ✅ |
 
 ✅ works
 
@@ -125,7 +127,7 @@ SLUS_209.33 ──► tools/sct2_vu0_lift.py ──► VU0 and VU1 microcode as 
 - CMake 3.21+, Ninja, GCC or Clang with C++20, Python 3
 - FFmpeg development libraries (`libavcodec`, `libavutil`), for the movies
 - OpenGL 3.3 and the X11 / Wayland development headers for the window build (SDL3 is fetched and built)
-- Your own copy of `SLUS-20933` as a disc image, and its `SLUS_209.33` extracted
+- Your own copy of `SLUS-20933` as a disc image. The manual steps below use `bsdtar` from libarchive to extract `SLUS_209.33`.
 
 ### Build and run
 
@@ -133,7 +135,7 @@ SLUS_209.33 ──► tools/sct2_vu0_lift.py ──► VU0 and VU1 microcode as 
 git clone https://github.com/TheBozos/SmashCourtTennisProTournament2_Recomp.git
 cd SmashCourtTennisProTournament2_Recomp
 scripts/extract_iso.sh "/path/to/Smash Court Tennis - Pro Tournament 2 (USA).iso"   # SLUS_209.33 + disc.iso link -> game/
-cmake -S . -B build/bozo -G Ninja -DSCT2_ELF=game/SLUS_209.33 -DSCT2_DISC=game/disc.iso
+cmake -S . -B build/bozo -G Ninja -DSCT2_ELF="$PWD/game/SLUS_209.33" -DSCT2_DISC="$PWD/game/disc.iso"
 ninja -C build/bozo sct2 sct2-headless
 build/bozo/sct2 --iso game/disc.iso
 ```
@@ -166,6 +168,7 @@ box over ssh.
 | `scripts/` | `sct2_build.py` (the player's build), the release and build-kit makers, disc extraction, remote build, disassembly and IRX helpers |
 | `launcher/` | `SCTPT2 Launcher` / `sct2-launcher`: checks the disc, runs `sct2_build.py`, starts the game |
 | `tests/` | The build driver's and the release tools' tests (`python3 -m unittest discover -s tests`) |
+| `docs/screenshots/` | [More screenshots of the window build](docs/screenshots/) |
 | `game/`, `build/` | Created locally, ignored by git: disc files, builds |
 
 Everything derived from the game (disc files, generated code, builds, logs) stays outside this repository.
